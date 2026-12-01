@@ -6,11 +6,11 @@
 // writes dossier.json there with the vendored make.fun library, so the scorer
 // can check the entry and the judge can read it.
 //
-// Three.js is a third-party library, not the agent's own writing, so it is NOT
-// committed to the repository: the authorship gate counts its ~40k lines as
-// absent. This program fetches it at hand-in time into the staged output only
-// (jsdelivr first, unpkg as fallback), so the game still plays offline from
-// local files once handed in. Both files are required: three.module.js
+// Three.js is a third-party library, not the agent's own writing, so it is
+// vendored locally in game/vendor/ (a folder named "vendor", which the
+// dossier records as vendored and does NOT count toward authorship). The
+// hand-in therefore needs NO network access at all: the staged game plays
+// offline from local files. Both files are required: three.module.js
 // re-exports everything from three.core.js.
 //
 //   MAKEFUN_OUTPUT_DIR=out node main.ts
@@ -49,48 +49,9 @@ function stageFolder(name: string): void {
   console.log(`tide-of-the-black-flag: staged ${name}/ (${entries.length} entries)`);
 }
 
-// Third-party Three.js files, fetched at hand-in time into the staged output.
-// Kept out of the repository so the authorship gate does not count the
-// library's lines against the agent's own writing.
-const THREE_LIBS = [
-  { name: 'three.module.js', minBytes: 100000 },
-  { name: 'three.core.js', minBytes: 100000 },
-];
-const THREE_CDNS = [
-  'https://cdn.jsdelivr.net/npm/three@0.187.0/build',
-  'https://unpkg.com/three@0.187.0/build',
-];
-
-async function downloadThreeJs(libDir: string): Promise<void> {
-  mkdirSync(libDir, { recursive: true });
-  for (const lib of THREE_LIBS) {
-    const dest = join(libDir, lib.name);
-    let lastError = '';
-    for (const base of THREE_CDNS) {
-      try {
-        const res = await fetch(`${base}/${lib.name}`);
-        if (!res.ok) {
-          lastError = `HTTP ${res.status} from ${base}`;
-          continue;
-        }
-        const bytes = Buffer.from(await res.arrayBuffer());
-        if (bytes.length < lib.minBytes) {
-          lastError = `too small (${bytes.length} bytes) from ${base}`;
-          continue;
-        }
-        writeFileSync(dest, bytes);
-        console.log(`tide-of-the-black-flag: downloaded ${lib.name} (${bytes.length} bytes) from ${base}`);
-        lastError = '';
-        break;
-      } catch (err) {
-        lastError = err instanceof Error ? err.message : String(err);
-      }
-    }
-    if (lastError !== '' || !existsSync(dest) || statSync(dest).size < lib.minBytes) {
-      fail(`could not fetch ${lib.name} (last error: ${lastError || 'missing file'}) — hand-in needs network access to the Three.js CDN`);
-    }
-  }
-}
+// Three.js is vendored locally in game/vendor/ (see header comment above);
+// no download, no network call at hand-in time. The grader runs without
+// network, so main.ts must never make a network call.
 
 // The scorer's caps, from the competition's gate: only text_max_bytes shapes
 // the dossier bytes; the rest refuse an entry the scorer would refuse anyway
@@ -113,7 +74,6 @@ console.log(`tide-of-the-black-flag: screenshots: ${shotNames.sort().join(', ')}
 mkdirSync(outDir, { recursive: true });
 stageFolder('game');
 stageFolder('screenshots');
-await downloadThreeJs(join(outDir, 'game', 'lib'));
 
 const dossierPath = join(outDir, 'dossier.json');
 writeFileSync(dossierPath, buildDossier(outDir, DOSSIER_CAPS));
